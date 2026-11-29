@@ -4,7 +4,7 @@
 
 import {
   GROUND_Y, WORLD_H, WORLD_W, addLink, addNode, createLink, createNode,
-  createWorld, removeLink, removeNode, stepWorld,
+  createWorld, removeBarrel, removeLink, removeNode, spawnBarrel, stepWorld,
 } from './physics.js';
 import { CONTRACTS, FREEPLAY, OPERATOR } from './levels.js';
 import { MATERIALS, TOOLBAR, knotsOf, windFor } from './materials.js';
@@ -146,6 +146,16 @@ function tryPlaceLink(x1, y1, x2, y2, materialId) {
 }
 
 function eraseAt(x, y) {
+  // A keg goes as one piece, with a half refund, before beams are checked.
+  for (const b of [...game.world.barrels]) {
+    if (Math.hypot(b.cx() - x, b.cy() - y) < 26) {
+      removeBarrel(game.world, b);
+      game.budget += Math.floor((MATERIALS.mesiu.cost ?? 25) / 2);
+      burst(game.fx, x, y, 'dust', 6, 1.2);
+      sfx.click(game.audio);
+      return;
+    }
+  }
   const link = nearestLink(x, y, 12);
   if (link) {
     const mat = MATERIALS[link.material];
@@ -164,6 +174,19 @@ function eraseAt(x, y) {
     burst(game.fx, x, y, 'dust', 6, 1.2);
     sfx.click(game.audio);
   }
+}
+
+function placeBarrelAt(x, y) {
+  const mat = MATERIALS.mesiu;
+  if (game.budget < mat.cost) {
+    say(`Bahan tidak cukup — ${mat.name} butuh ${mat.cost} bahan.`);
+    return;
+  }
+  if (y > GROUND_Y - 20) { say('Terlalu rendah — letakkan tong di atas dermaga.'); return; }
+  spawnBarrel(game.world, x, y);
+  game.budget -= mat.cost;
+  burst(game.fx, x, y, 'spark', 8, 1.5);
+  sfx.place(game.audio);
 }
 
 function attachAt(x, y) {
@@ -208,9 +231,9 @@ function toolbarHit(x, y) {
 
 function titleHit(x, y) {
   if (inRect(x, y, WORLD_W / 2 - 130, 530, 260, 52)) return { action: 'start' };
-  const cw = 300, gap = 24;
-  const x0 = (WORLD_W - (cw * 3 + gap * 2)) / 2;
-  for (let i = 0; i < 3; i++) {
+  const cw = 280, gap = 16;
+  const x0 = (WORLD_W - (cw * 4 + gap * 3)) / 2;
+  for (let i = 0; i < 4; i++) {
     if (inRect(x, y, x0 + i * (cw + gap), 340, cw, 150)) return { action: 'contract', index: i };
   }
   return null;
@@ -238,6 +261,7 @@ game.toggleTest = () => {
     game.mode = 'test';
     game.testTime = 0;
     game.timeLeft = game.contract.timeLimit;
+    game.world.armed = true; // keg fuses light the moment the test starts
     for (const n of game.world.nodes) if (n.thruster) n.thruster.on = false;
     say('UJI dimulai — perhatikan tegangan balok yang memerah.');
     sfx.click(game.audio);
@@ -297,6 +321,7 @@ game.onPointerDown = (x, y, button) => {
   if (y < 50) return; // the top bar is not buildable ground
   if (game.mode === 'test') return; // no building mid-test; watch it work
   if (game.tool === 'hapus') { eraseAt(x, y); return; }
+  if (game.tool === 'mesiu') { placeBarrelAt(x, y); return; }
   if (game.tool === 'balon' || game.tool === 'thruster') { attachAt(x, y); return; }
   const start = nearestNode(x, y);
   game.pending = start ? { node: start } : { x, y };
@@ -381,6 +406,12 @@ function frame() {
     for (const l of game.world.landings) {
       if (l.hard) { burst(game.fx, l.x, l.y, 'dust', 8, 1.8); sfx.thud(game.audio); }
     }
+    for (const e of game.world.explosions) {
+      burst(game.fx, e.x, e.y, 'flame', 26, 4.2);
+      burst(game.fx, e.x, e.y, 'spark', 14, 5.2);
+      burst(game.fx, e.x, e.y, 'dust', 12, 3.0);
+      sfx.boom(game.audio);
+    }
     const verdict = game.contract.check(game.world, game.state, game.testTime);
     if (verdict) finishContract(verdict.status, verdict.reason);
   }
@@ -419,8 +450,30 @@ function shotBridge() {
 
 function setupShot(name) {
   game.budget = 999;
-  if (name === 'cover' || name === 'bridge') {
+  if (name === 'runtuh') {
     loadContract(0);
+    game.budget = 999;
+    // One more keg high on the tower's right leg, so the blast bites the
+    // middle storey as well as the feet — the whole tower goes at once.
+    spawnBarrel(game.world, 1010, 470);
+    game.mode = 'test';
+    game.testTime = 0;
+    game.world.armed = true;
+    // The fuses light at step 0 and blow at step 90; run 115 steps so the
+    // frame catches the tower mid-topple, flames still in the air, the
+    // beacon already falling toward the water.
+    for (let i = 0; i < 115; i++) {
+      stepWorld(game.world);
+      for (const e of game.world.explosions) {
+        burst(game.fx, e.x, e.y, 'flame', 26, 4.2);
+        burst(game.fx, e.x, e.y, 'spark', 14, 5.2);
+        burst(game.fx, e.x, e.y, 'dust', 12, 3.0);
+      }
+      game.contract.check(game.world, game.state, i / 60);
+    }
+    game.mode = 'test';
+  } else if (name === 'cover' || name === 'bridge') {
+    loadContract(1); // Jembatan untuk Sari is contract index 1 since rev2
     game.budget = 999;
     shotBridge();
     game.mode = 'test';
@@ -442,7 +495,7 @@ function setupShot(name) {
     }
     game.mode = 'test';
   } else if (name === 'launch') {
-    loadContract(1);
+    loadContract(2); // Luncurkan Kapsul Nusa is contract index 2 since rev2
     game.budget = 999;
     // A wooden A-frame launch tower over the cradle, built like a player
     // would: two legs, a cross beam, and a rope tying the apex to Nusa.
@@ -473,7 +526,7 @@ function setupShot(name) {
     }
     game.mode = 'test';
   } else if (name === 'storm') {
-    loadContract(2);
+    loadContract(3); // Badai Senja is contract index 3 since rev2
     game.budget = 999;
     // Brace the tower the way a careful player would: steel from the pier
     // bolts to the top storey, ropes holding the lee side, and a steel leg

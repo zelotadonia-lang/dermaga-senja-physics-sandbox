@@ -33,6 +33,12 @@ export const MATERIALS = {
     color: '#e8a13a', dark: '#9c6414', light: '#ffd28a',
     blurb: 'Pendorong — klik simpul, arahkan dengan tombol panah, nyalakan saat uji.',
   },
+  mesiu: {
+    id: 'mesiu', name: 'Tong Mesiu', short: 'Mesiu', kind: 'spawn',
+    cost: 25, maxStrain: 0.2, width: 5,
+    color: '#e04a2f', dark: '#8f2413', light: '#ff9a7a',
+    blurb: 'Tong mesiu — klik di mana saja untuk meletakkannya; sumbu menyala 1,5 detik setelah UJI ditekan, lalu meledak dan memicu tong lain.',
+  },
   peti: {
     id: 'peti', name: 'Peti Kargo', kind: 'crate',
     cost: 0, maxStrain: 0.45, width: 5,
@@ -48,6 +54,7 @@ export const TOOLBAR = [
   { tool: 'tali', key: '3' },
   { tool: 'balon', key: '4' },
   { tool: 'thruster', key: '5' },
+  { tool: 'mesiu', key: '6' },
 ];
 
 export const TOOL_NAMES = {

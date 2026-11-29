@@ -85,7 +85,7 @@ export const sfx = {
   place(a) { blip(a, 220, 0.09, 'square', 0.08, 180); noise(a, 0.05, 0.1, 900); },
   snap(a) { noise(a, 0.22, 0.35, 700); blip(a, 140, 0.18, 'sawtooth', 0.12, 60); },
   splash(a) { noise(a, 0.4, 0.3, 1200); },
-  thud(a) { blip(a, 90, 0.16, 'sine', 0.3, 45); },
+  boom(a) { noise(a, 0.5, 0.5, 300); blip(a, 70, 0.4, 'sine', 0.4, 35); },
   win(a) {
     [523, 659, 784, 1046].forEach((f, i) => {
       setTimeout(() => blip(a, f, 0.35, 'triangle', 0.16), i * 110);

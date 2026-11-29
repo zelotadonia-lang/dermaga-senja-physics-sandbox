@@ -332,6 +332,48 @@ function drawNode(ctx, n, t) {
 
 function drawCrate(ctx, crate) {
   const c = crate.corners;
+  const cx = crate.cx();
+  const cy = crate.cy();
+  if (crate.barrel) {
+    // A powder keg: red, banded, its fuse sparking once the test has lit it.
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(c[0].x, c[0].y);
+    for (let i = 1; i < 4; i++) ctx.lineTo(c[i].x, c[i].y);
+    ctx.closePath();
+    ctx.fillStyle = '#c23a22';
+    ctx.fill();
+    ctx.strokeStyle = '#7a1f10';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(60,10,0,0.7)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(c[0].x, c[0].y);
+    ctx.lineTo(c[2].x, c[2].y);
+    ctx.moveTo(c[1].x, c[1].y);
+    ctx.lineTo(c[3].x, c[3].y);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe9d6';
+    ctx.font = '700 8px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('MESIU', cx, cy + 3);
+    if (crate.fuse >= 0 && !crate.detonated) {
+      // The lit fuse: a short sparking line above the keg.
+      ctx.strokeStyle = '#ffd23e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - crate.size / 2);
+      ctx.lineTo(cx + 6, cy - crate.size / 2 - 8);
+      ctx.stroke();
+      ctx.fillStyle = '#ffd23e';
+      ctx.beginPath();
+      ctx.arc(cx + 7, cy - crate.size / 2 - 9, 2.5 + Math.random() * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.beginPath();
   ctx.moveTo(c[0].x, c[0].y);
@@ -350,8 +392,6 @@ function drawCrate(ctx, crate) {
   ctx.moveTo(c[1].x, c[1].y);
   ctx.lineTo(c[3].x, c[3].y);
   ctx.stroke();
-  const cx = crate.cx();
-  const cy = crate.cy();
   ctx.fillStyle = '#3a2a12';
   ctx.font = '700 13px Georgia, serif';
   ctx.textAlign = 'center';
@@ -467,6 +507,17 @@ function drawToolbar(ctx, g) {
       ctx.lineTo(x + 24, y + 28);
       ctx.closePath();
       ctx.fill();
+    } else if (mat.kind === 'spawn') {
+      // A powder keg: a red barrel with a fuse.
+      ctx.beginPath();
+      ctx.arc(x + 21, y + 26, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffd23e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x + 21, y + 17);
+      ctx.lineTo(x + 26, y + 11);
+      ctx.stroke();
     }
     ctx.fillStyle = INK;
     ctx.font = '700 11px system-ui, sans-serif';
@@ -488,7 +539,7 @@ function drawToolbar(ctx, g) {
   ctx.fillText('Hapus', ex + 12, y + 24);
   ctx.fillStyle = MUTED;
   ctx.font = '400 11px system-ui, sans-serif';
-  ctx.fillText('[6]', ex + 12, y + 39);
+  ctx.fillText('[7]', ex + 12, y + 39);
   x = ex + 74;
   // The UJI button: the biggest, warmest control on the bar.
   const testing = g.mode === 'test';
@@ -542,15 +593,15 @@ function drawTitle(ctx, g) {
   ctx.fillText('DERMAGA SENJA', WORLD_W / 2, 196);
   ctx.font = 'italic 400 24px Georgia, serif';
   ctx.fillStyle = MUTED;
-  ctx.fillText('Kontrak Fisika Pelabuhan — Sistem Tali-Balok', WORLD_W / 2, 236);
+  ctx.fillText('Bangun. Jatuhkan. Hancurkan. — Tali-Balok + Tong Mesiu', WORLD_W / 2, 236);
   ctx.font = '400 15px system-ui, sans-serif';
   ctx.fillStyle = INK;
-  ctx.fillText('Mandor Raka butuh tanganmu. Bangun dari kayu, baja, tali, balon dan pendorong —', WORLD_W / 2, 282);
-  ctx.fillText('lalu tekan UJI dan lihat apakah buatanmu bertahan.', WORLD_W / 2, 304);
+  ctx.fillText('Mandor Raka butuh tanganmu. Bangun dari kayu, baja, tali, balon, pendorong dan tong mesiu —', WORLD_W / 2, 282);
+  ctx.fillText('lalu tekan UJI dan lihat apakah buatanmu bertahan… atau hancur berantai.', WORLD_W / 2, 304);
   // Contract cards.
   const cards = g.contractList;
-  const cw = 300, gap = 24;
-  const x0 = (WORLD_W - (cw * 3 + gap * 2)) / 2;
+  const cw = 280, gap = 16;
+  const x0 = (WORLD_W - (cw * 4 + gap * 3)) / 2;
   cards.forEach((c, i) => {
     const x = x0 + i * (cw + gap);
     const y = 340;
@@ -580,10 +631,10 @@ function drawTitle(ctx, g) {
   ctx.fillStyle = '#fff4e0';
   ctx.font = '700 19px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('Mulai Kontrak 1', WORLD_W / 2, 563);
+  ctx.fillText('Mulai: Runtuhkan Menara', WORLD_W / 2, 563);
   ctx.fillStyle = MUTED;
   ctx.font = '400 13px system-ui, sans-serif';
-  ctx.fillText('Klik kartu kontrak untuk memilih · 1–6 ganti alat · Spasi uji · R ulang · M suara', WORLD_W / 2, 612);
+  ctx.fillText('Klik kartu kontrak untuk memilih · 1–7 ganti alat · Spasi uji · R ulang · M suara', WORLD_W / 2, 612);
   ctx.fillText('Semua gambar, suara, dan fisika dibuat di dalam game ini — tanpa unduhan dari luar.', WORLD_W / 2, 636);
 }
 

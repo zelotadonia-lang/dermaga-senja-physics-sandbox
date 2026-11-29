@@ -49,6 +49,9 @@ export function createWorld() {
     nodes: [],
     links: [],
     crates: [],
+    barrels: [],     // explosive crates: {crate, fuse, detonated}
+    explosions: [],  // {x, y, r} of blasts that fired this step
+    armed: false,    // set when a test starts; barrels light their fuse
     wind: 0,          // current horizontal wind accel, px per step^2
     windTarget: 0,
     gust: 0,          // 0..1, how hard the current gust blows
@@ -98,6 +101,72 @@ export function spawnCrate(world, cx, cy, size, label) {
   const crate = { corners, links, label, size, cx: () => (tl.x + br.x) / 2, cy: () => (tl.y + br.y) / 2 };
   world.crates.push(crate);
   return crate;
+}
+
+// A powder keg: a small red crate that blows up on a lit fuse. The fuse
+// lights when a test starts (world.armed); 90 steps later the keg
+// detonates — a radial shove, snapped beams nearby, and any keg inside the
+// blast lights its own short fuse, so one blast chains into the next.
+export function spawnBarrel(world, cx, cy) {
+  const barrel = spawnCrate(world, cx, cy, 26, 'MESIU');
+  barrel.barrel = true;
+  barrel.fuse = -1;
+  barrel.detonated = false;
+  barrel.bx = cx;
+  barrel.by = cy;
+  world.barrels.push(barrel);
+  return barrel;
+}
+
+export function removeBarrel(world, barrel) {
+  for (const n of barrel.corners) {
+    world.nodes = world.nodes.filter((m) => m !== n);
+  }
+  for (const l of barrel.links) {
+    world.links = world.links.filter((m) => m !== l);
+  }
+  world.crates = world.crates.filter((c) => c !== barrel);
+  world.barrels = world.barrels.filter((b) => b !== barrel);
+}
+
+export function detonateBarrel(world, barrel) {
+  if (barrel.detonated) return;
+  barrel.detonated = true;
+  const bx = barrel.cx();
+  const by = barrel.cy();
+  barrel.bx = bx;
+  barrel.by = by;
+  world.explosions.push({ x: bx, y: by, r: 200 });
+  // Radial shove: every free node inside the blast gets pushed away from
+  // it, harder the closer it stands. In Verlet terms a shove is a change
+  // to the previous position, so the node leaves with that velocity.
+  for (const n of world.nodes) {
+    if (n.pinned) continue;
+    const dx = n.x - bx;
+    const dy = n.y - by;
+    const d = Math.hypot(dx, dy);
+    if (d > 200 || d < 1) continue;
+    const push = (1 - d / 200) * 11;
+    const ux = dx / d;
+    const uy = dy / d;
+    n.px -= ux * push;
+    n.py -= uy * push - 2.5; // blasts throw things up, not just out
+  }
+  // Beams whose middle stands in the blast snap outright.
+  for (const l of world.links) {
+    const mx = (l.a.x + l.b.x) / 2;
+    const my = (l.a.y + l.b.y) / 2;
+    if (Math.hypot(mx - bx, my - by) < 130) l.broken = true;
+  }
+  // Chain reaction: a keg caught in the blast lights a short fuse.
+  for (const other of world.barrels) {
+    if (other === barrel || other.detonated) continue;
+    if (Math.hypot(other.cx() - bx, other.cy() - by) < 220 && (other.fuse < 0 || other.fuse > 6)) {
+      other.fuse = 6;
+    }
+  }
+  // The keg itself is gone — its corners and links leave with it.
+  removeBarrel(world, barrel);
 }
 
 function integrateNode(world, n, dt) {
@@ -174,6 +243,15 @@ export function stepWorld(world, dt = 1) {
   world.breaks.length = 0;
   world.splashes.length = 0;
   world.landings.length = 0;
+  world.explosions.length = 0;
+  // Lit fuses count down; a fuse at zero blows its keg.
+  if (world.armed) {
+    for (const b of [...world.barrels]) {
+      if (b.fuse < 0) b.fuse = 90; // 1.5 seconds after the test starts
+      else if (b.fuse === 0) detonateBarrel(world, b);
+      else b.fuse -= dt;
+    }
+  }
   // Wind eases toward its target so gusts arrive as a swell, not a snap.
   world.wind += (world.windTarget - world.wind) * 0.02;
   for (const n of world.nodes) integrateNode(world, n, dt);

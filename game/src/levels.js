@@ -4,7 +4,7 @@
 // two piers, the water gap between them, the crane on the left — is the same
 // in every contract; what changes is the job.
 
-import { addLink, addNode, createLink, createNode, spawnCrate, waterAt } from './physics.js';
+import { addLink, addNode, createLink, createNode, spawnBarrel, spawnCrate, waterAt } from './physics.js';
 
 export const OPERATOR = 'Mandor Raka';
 
@@ -25,8 +25,74 @@ function starterScaffold(world, bolts) {
 
 export const CONTRACTS = [
   {
-    id: 'jembatan',
+    id: 'runtuh',
     num: 1,
+    name: 'Runtuhkan Menara Suar',
+    mechanic: 'Tong Mesiu + Reaksi Berantai',
+    budget: 200,
+    timeLimit: 30,
+    briefing: 'Menara Lampu Suar di dermaga kanan sudah goyah dan condong ke laut. Dua tong mesiu sudah terpasang di kakinya, dan sebaris domino menunggu di samping. Tambah tong mesiumu sendiri, tekan UJI — sumbu menyala 1,5 detik, lalu ledakan berantai merobohkan menara. Jatuhkan Lampu Suar ke laut atau ke tanah dalam 30 detik.',
+    goal: 'Jatuhkan Lampu Suar dalam 30 detik',
+    setup(world) {
+      const rightBolts = pierBolts(world, 810, [540, 580], 'Baut Kanan ');
+      const baseL = anchor(world, 900, 618, 'Baut Suar 1');
+      const baseR = anchor(world, 1000, 618, 'Baut Suar 2');
+      // A tall rickety tower, five storeys, each leaning a little further
+      // toward the water — one good shove at the base brings it down.
+      // It stands on its own: steel feet, X-braced cells, rope diagonals.
+      // Without a blast it holds; with one, the base goes and it topples.
+      const pts = [];
+      const levels = [[918, 560], [978, 560], [914, 500], [974, 500], [910, 440], [970, 440], [906, 380], [966, 380]];
+      for (const [x, y] of levels) pts.push(addNode(world, createNode(x, y, { mass: 1 })));
+      const beacon = addNode(world, createNode(930, 330, { mass: 1.4, radius: 8, kind: 'beacon', label: 'Lampu Suar' }));
+      // Nodes: 0 baseL, 1 baseR, 2..9 the eight storey joints, 10 the beacon.
+      // Triples are [i, j, material]: steel feet, wood frame, rope X-braces.
+      const joints = [
+        [0, 2, 'baja'], [1, 3, 'baja'], [2, 3, 'baja'],
+        [2, 4, 'kayu'], [3, 5, 'kayu'], [4, 5, 'kayu'], [2, 5, 'tali'], [3, 4, 'tali'],
+        [4, 6, 'kayu'], [5, 7, 'kayu'], [6, 7, 'kayu'], [4, 7, 'tali'], [5, 6, 'tali'],
+        [6, 8, 'kayu'], [7, 9, 'kayu'], [8, 9, 'kayu'], [6, 9, 'tali'], [7, 8, 'tali'],
+        [8, 10, 'kayu'], [9, 10, 'kayu'],
+      ];
+      const nodes = [baseL, baseR, ...pts, beacon];
+      const matProps = {
+        kayu: { type: 'beam', maxStrain: 0.22, width: 7 },
+        baja: { type: 'beam', maxStrain: 0.4, width: 5 },
+        tali: { type: 'rope', maxStrain: 0.24, width: 3 },
+      };
+      for (const [i, j, mat] of joints) {
+        const p = matProps[mat];
+        addLink(world, createLink(nodes[i], nodes[j], { type: p.type, material: mat, maxStrain: p.maxStrain, width: p.width }));
+      }
+      // Two powder kegs already leaning on the tower's feet, and a row of
+      // domino crates waiting beside them for the blast to reach.
+      const keg1 = spawnBarrel(world, 1012, 604);
+      const keg2 = spawnBarrel(world, 1044, 604);
+      const dominoes = [];
+      for (let i = 0; i < 4; i++) {
+        dominoes.push(spawnCrate(world, 1080 + i * 34, 606, 18, ''));
+      }
+      // Guy ropes triangulate the tower to both piers: without them the
+      // tall frame topples on its own in two seconds, and the kegs would
+      // be pointless. The ropes' middles stand next to the kegs, so the
+      // blast snaps them along with the tower's feet — then nothing holds
+      // the tower up, and it goes over.
+      const farBolt = anchor(world, 1180, 618, 'Baut Dermaga');
+      addLink(world, createLink(pts[0], rightBolts[1], { type: 'rope', material: 'tali', maxStrain: 0.24, width: 3 }));
+      addLink(world, createLink(pts[1], farBolt, { type: 'rope', material: 'tali', maxStrain: 0.24, width: 3 }));
+      return { beacon, baseL, baseR, rightBolts, keg1, keg2, dominoes, topY: 330 };
+    },
+    check(world, s, testTime) {
+      const top = s.beacon.y;
+      const inWater = waterAt(s.beacon.x) && top > 648;
+      if (top > 560 || inWater) return { status: 'pass', reason: 'Lampu Suar jatuh! Menara Suar runtuh ke laut.' };
+      if (testTime >= 30) return { status: 'fail', reason: 'Waktu habis — menara masih berdiri. Tambah tong mesiu di kakinya.' };
+      return null;
+    },
+  },
+  {
+    id: 'jembatan',
+    num: 2,
     name: 'Jembatan untuk Sari',
     mechanic: 'Sistem Tali-Balok',
     budget: 220,
@@ -75,7 +141,7 @@ export const CONTRACTS = [
   },
   {
     id: 'luncur',
-    num: 2,
+    num: 3,
     name: 'Luncurkan Kapsul Nusa',
     mechanic: 'Sistem Tali-Balok + Pendorong Raka',
     budget: 300,
@@ -125,7 +191,7 @@ export const CONTRACTS = [
   },
   {
     id: 'badai',
-    num: 3,
+    num: 4,
     name: 'Badai Senja',
     mechanic: 'Sistem Tali-Balok + Balon Angkat',
     budget: 260,
@@ -167,12 +233,17 @@ export const FREEPLAY = {
   mechanic: 'Sistem Tali-Balok',
   budget: 999,
   timeLimit: 0,
-  briefing: 'Tidak ada kontrak, tidak ada tenggat. Bangun apa saja di Dermaga Senja — jembatan, menara, katapel — lalu tekan UJI dan lihat apa yang bertahan.',
-  goal: 'Bangun sesukamu, lalu uji',
+  briefing: 'Tidak ada kontrak, tidak ada tenggat. Bangun apa saja di Dermaga Senja — jembatan, menara, katapel — letakkan tong mesiu dan lihat apa yang bertahan, lalu tekan UJI dan lihat apa yang runtuh.',
+  goal: 'Bangun sesukamu, jatuhkan sesukamu, lalu uji',
   setup(world) {
     const leftBolts = pierBolts(world, 470, [540, 580], 'Baut Kiri ');
     const rightBolts = pierBolts(world, 810, [540, 580], 'Baut Kanan ');
     starterScaffold(world, leftBolts);
+    // Two kegs and a domino row, already waiting — the yard invites
+    // breaking something the moment the player arrives.
+    spawnBarrel(world, 1012, 604);
+    spawnBarrel(world, 1044, 604);
+    for (let i = 0; i < 3; i++) spawnCrate(world, 1080 + i * 34, 606, 18, '');
     return { leftBolts, rightBolts };
   },
   check() { return null; },
