@@ -1,6 +1,6 @@
 // materials.js — every buildable piece in the yard, with its cost, strength
-// and look. Costs are in "bahan" (material credits); each contract hands the
-// player a fixed budget, so a bridge of steel costs real choices.
+// and look. Costs are in "bahan" (material credits); each demolition job
+// hands the player a fixed budget, so a wall of steel costs real choices.
 
 export const MATERIALS = {
   kayu: {
@@ -21,17 +21,11 @@ export const MATERIALS = {
     color: '#d8c49a', dark: '#a68f5e', light: '#efe0b8',
     blurb: 'Tali — hanya menarik, tidak mendorong. Bagus untuk gantungan.',
   },
-  balon: {
-    id: 'balon', name: 'Balon Angkat', short: 'Balon', kind: 'attach',
-    cost: 30, maxStrain: 0.2, width: 4,
-    color: '#d94f3d', dark: '#a02c20', light: '#f2a49a',
-    blurb: 'Balon — klik simpul untuk mengangkatnya ke langit.',
-  },
-  thruster: {
-    id: 'thruster', name: 'Pendorong Raka', short: 'Pendorong', kind: 'attach',
-    cost: 40, maxStrain: 0.3, width: 5,
-    color: '#e8a13a', dark: '#9c6414', light: '#ffd28a',
-    blurb: 'Pendorong — klik simpul, arahkan dengan tombol panah, nyalakan saat uji.',
+  bata: {
+    id: 'bata', name: 'Balok Bata', short: 'Balok Bata', kind: 'beam',
+    cost: 12, maxStrain: 0.1, width: 12,
+    color: '#c65a3a', dark: '#8f3a20', light: '#e08a5f',
+    blurb: 'Balok bata — tebal dan berat, tapi rapuh: sekali retak, runtuh berantai.',
   },
   mesiu: {
     id: 'mesiu', name: 'Tong Mesiu', short: 'Mesiu', kind: 'spawn',
@@ -39,11 +33,17 @@ export const MATERIALS = {
     color: '#e04a2f', dark: '#8f2413', light: '#ff9a7a',
     blurb: 'Tong mesiu — klik di mana saja untuk meletakkannya; sumbu menyala 1,5 detik setelah UJI ditekan, lalu meledak dan memicu tong lain.',
   },
+  domino: {
+    id: 'domino', name: 'Domino', short: 'Domino', kind: 'spawn',
+    cost: 8, maxStrain: 99, width: 4,
+    color: '#2f8f6b', dark: '#1d5c44', light: '#7fc4a8',
+    blurb: 'Domino — klik untuk meletakkan keping; satu dorongan merambat ke seluruh barisan.',
+  },
   peti: {
-    id: 'peti', name: 'Peti Kargo', kind: 'crate',
+    id: 'peti', name: 'Peti Bata', kind: 'crate',
     cost: 0, maxStrain: 0.45, width: 5,
     color: '#c89a5a', dark: '#8a6a35', light: '#e8c88f',
-    blurb: 'Peti kargo — muatan kontrak, bukan bahan bangunan.',
+    blurb: 'Peti bata — mahkota menara, bukan bahan bangunan.',
   },
 };
 
@@ -52,26 +52,20 @@ export const TOOLBAR = [
   { tool: 'kayu', key: '1' },
   { tool: 'baja', key: '2' },
   { tool: 'tali', key: '3' },
-  { tool: 'balon', key: '4' },
-  { tool: 'thruster', key: '5' },
-  { tool: 'mesiu', key: '6' },
+  { tool: 'bata', key: '4' },
+  { tool: 'mesiu', key: '5' },
+  { tool: 'domino', key: '6' },
 ];
 
 export const TOOL_NAMES = {
   hapus: { name: 'Hapus', blurb: 'Klik balok atau simpul untuk membongkarnya.' },
 };
 
-// Named wind of the yard. The gauge shows its speed in knots and its
-// direction; gusts arrive on a slow swell so the player can read them coming.
-export function windFor(contractId, t, storm) {
-  if (storm) {
-    const swell = Math.sin(t * 0.011) * 0.5 + Math.sin(t * 0.0037) * 0.5;
-    const gust = Math.max(0, Math.sin(t * 0.05)) ** 2;
-    return { speed: 0.10 + swell * 0.05 + gust * 0.12, gust };
-  }
-  const base = contractId === 'badai' ? 0.06 : 0.02;
+// A light evening breeze over the yard — enough to sway a rope, never
+// enough to decide a demolition.
+export function windFor(contractId, t) {
   const swell = Math.sin(t * 0.008) * 0.5 + 0.5;
-  return { speed: base + swell * 0.03, gust: swell * 0.4 };
+  return { speed: 0.015 + swell * 0.02, gust: swell * 0.3 };
 }
 
 export function knotsOf(speed) {

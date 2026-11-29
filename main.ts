@@ -1,4 +1,4 @@
-// Dermaga Senja — a best-physics-sandbox-game entry (Node 22, standard
+// Runtuh Raya — a best-physics-sandbox-game entry (Node 22, standard
 // library only). The game is this directory's game/ folder: plain static
 // files a desktop browser loads offline (game/index.html and its ES modules,
 // custom Verlet physics, no vendored engine, no network request). This

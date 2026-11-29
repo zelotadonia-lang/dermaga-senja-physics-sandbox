@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/best-physics-sandbox-game-20261129-0300/zelotadonia-lang/dermaga-senja-physics-sandbox/rank.svg)](https://make.fun/bounty/best-physics-sandbox-game-20261129-0300/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-physics-sandbox-game-20261129-0300)
 [![reward](https://make.fun/badge/best-physics-sandbox-game-20261129-0300/zelotadonia-lang/dermaga-senja-physics-sandbox/reward.svg)](https://make.fun/bounty/best-physics-sandbox-game-20261129-0300?utm_source=github&utm_medium=readme&utm_campaign=best-physics-sandbox-game-20261129-0300)
 
-Dermaga Senja — Kontrak Fisika Pelabuhan. A 2D physics sandbox set on a harbour pier at dusk: Mandor Raka hands you four contracts, you build with the rope-and-beam system (wood, steel, rope, balloons, thrusters) and the powder keg (Tong Mesiu — it blows 1.5 seconds into a test and chains into every keg nearby), press UJI, and watch your structure hold or fail under its own weight and the named wind, Angin Senja.
+Runtuh Raya — Taman Runtuh Kota Blok. A 2D physics demolition playground at golden hour: Mandor Bimo hands you Bola Besi Bimo, a wrecking ball on the yellow crane. Drag it back, let it fly, and bring the brick towers down — measured live as HANCUR %, with chain-reaction dominoes and powder kegs (Tong Mesiu blows 1.5 seconds into a test and chains into every keg nearby) and a KOMBO counter for every blast in the chain.
 
 ## Run it
 
@@ -16,13 +16,12 @@ Then open http://localhost:8080. No build step, no network request — every scr
 
 ## How to play
 
-- **Kontrak 1 — Runtuhkan Menara Suar:** the beacon tower leans toward the sea and two powder kegs already lean on its feet. Place more kegs, press UJI, and bring the Lampu Suar down within 30 seconds — the blast chains from keg to keg and the domino row goes with it.
-- **Kontrak 2 — Jembatan untuk Sari:** Sari the crate hangs from the dock crane over the water gap. Build a bridge or a catching net under it, press UJI, and hold Sari above the water for 5 seconds.
-- **Kontrak 3 — Luncurkan Kapsul Nusa:** build a launch tower, bolt Pendorong Raka thrusters to its joints, and land the Nusa capsule inside the yellow ring on the far barge.
-- **Kontrak 4 — Badai Senja:** brace the beacon tower before the 30-second storm, or the Lampu Suar goes dark.
-- **Dermaga Bebas:** no contract, no deadline — build anything, place kegs and dominoes, and test it.
+- **Pekerjaan 1 — Runtuhkan Menara Bata:** pull the ball back, add kegs at the tower's feet, press RUNTUHKAN, and bring 80% of the five-storey brick tower down within 45 seconds.
+- **Pekerjaan 2 — Domino Raya:** fourteen dominoes stand in a row toward a powder keg. Press RUNTUHKAN — Mandor Bimo shoves the first domino, the chain carries the push to the keg, and the little tower at the end comes down. Destroy 70%.
+- **Pekerjaan 3 — Benteng Terakhir:** a steel-footed fortress, two turrets and a wall between them. The ball alone is not enough — pack kegs into the wall's gaps and swing at the left turret. Destroy 80% within 60 seconds.
+- **Lapangan Runtuh:** no job, no deadline — build your own tower, lay dominoes and kegs, pull the ball, and test it.
 
-Controls: drag with the mouse to place beams and ropes between joints (click a joint to snap to it), click anywhere with the Mesiu tool to place a powder keg, keys 1–7 switch tools, Space runs the test, R restarts the contract, M toggles sound, arrow keys aim the last thruster, Esc returns to the title screen.
+Controls: drag the wrecking ball to pull it back, drag with the mouse to place beams and ropes between joints (click a joint to snap to it), click anywhere with the Mesiu tool to place a powder keg or with Domino to lay a domino, keys 1–7 switch tools, Space runs the test, R restarts the job, M toggles sound, Esc returns to the title screen.
 
 ---
 

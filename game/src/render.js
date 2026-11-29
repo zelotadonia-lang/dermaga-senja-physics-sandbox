@@ -1,19 +1,18 @@
 // render.js — everything the player sees, drawn on one canvas with
-// procedural textures. No image files: the dusk sky, the plank grain, the
-// rope sag and the stencil labels are all painted here, every frame.
+// procedural textures. No image files: the golden-hour sky, the block town,
+// the street, the crane, the plank grain and the stencil labels are all
+// painted here, every frame.
 
 import { GROUND_Y, WORLD_H, WORLD_W } from './physics.js';
-import { MATERIALS, TOOLBAR, knotsOf } from './materials.js';
+import { MATERIALS, TOOLBAR } from './materials.js';
 
-const SKY_TOP = '#1b2342';
-const SKY_MID = '#4a3a63';
-const SKY_LOW = '#e07a4e';
-const SEA = '#16323f';
-const SEA_LIGHT = '#1f4d5c';
+const SKY_TOP = '#2b1a3a';
+const SKY_MID = '#7a3a4a';
+const SKY_LOW = '#e08a4e';
 const PANEL = 'rgba(14,18,32,0.86)';
 const PANEL_EDGE = 'rgba(255,180,84,0.45)';
-const INK = '#f2ead8';
-const MUTED = '#b9ac93';
+const INK = '#fff3dd';
+const MUTED = '#c9b797';
 const ACCENT = '#ffb454';
 
 function hash(i, salt) {
@@ -36,154 +35,135 @@ function drawSky(ctx, t) {
   g.addColorStop(0, SKY_TOP);
   g.addColorStop(0.55, SKY_MID);
   g.addColorStop(0.85, SKY_LOW);
-  g.addColorStop(1, '#8a4a3a');
+  g.addColorStop(1, '#a85a3a');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, WORLD_W, GROUND_Y + 2);
-  // Low sun over the water gap.
-  const sx = 640, sy = 470;
-  const glow = ctx.createRadialGradient(sx, sy, 8, sx, sy, 190);
+  // Low sun over the town, right of centre.
+  const sx = 1020, sy = 430;
+  const glow = ctx.createRadialGradient(sx, sy, 8, sx, sy, 210);
   glow.addColorStop(0, 'rgba(255,217,160,0.95)');
   glow.addColorStop(0.35, 'rgba(255,170,110,0.45)');
   glow.addColorStop(1, 'rgba(255,170,110,0)');
   ctx.fillStyle = glow;
-  ctx.fillRect(sx - 200, sy - 200, 400, 400);
+  ctx.fillRect(sx - 220, sy - 220, 440, 440);
   ctx.fillStyle = '#ffd9a0';
   ctx.beginPath();
-  ctx.arc(sx, sy, 34, 0, Math.PI * 2);
+  ctx.arc(sx, sy, 36, 0, Math.PI * 2);
   ctx.fill();
   // Slow clouds, seeded so they never flicker.
-  ctx.fillStyle = 'rgba(38,42,74,0.85)';
+  ctx.fillStyle = 'rgba(60,38,66,0.8)';
   for (let i = 0; i < 7; i++) {
     const cx = ((hash(i, 3) * 1300 + t * (2 + i)) % 1400) - 60;
-    const cy = 40 + hash(i, 7) * 130;
+    const cy = 40 + hash(i, 7) * 120;
     const w = 90 + hash(i, 11) * 130;
     ctx.beginPath();
     ctx.ellipse(cx, cy, w, 12 + hash(i, 13) * 10, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Distant harbour cranes, dark against the sunset.
-  ctx.strokeStyle = 'rgba(20,24,44,0.9)';
-  ctx.lineWidth = 5;
-  for (const bx of [150, 1080]) {
-    ctx.beginPath();
-    ctx.moveTo(bx, GROUND_Y);
-    ctx.lineTo(bx + 26, 300);
-    ctx.lineTo(bx + 150, 330);
-    ctx.moveTo(bx + 26, 300);
-    ctx.lineTo(bx - 60, 340);
-    ctx.stroke();
+}
+
+// The block town behind the yard: flat, muted toy buildings, low contrast
+// so the demolition in front of them reads first.
+function drawTown(ctx) {
+  const blocks = [
+    { x: 0, w: 120, h: 210, c: '#4a3a58' },
+    { x: 120, w: 150, h: 300, c: '#5a4250' },
+    { x: 270, w: 110, h: 180, c: '#453a5c' },
+    { x: 950, w: 130, h: 260, c: '#5a4250' },
+    { x: 1080, w: 200, h: 330, c: '#4a3a58' },
+  ];
+  for (const b of blocks) {
+    ctx.fillStyle = b.c;
+    ctx.fillRect(b.x, GROUND_Y - b.h, b.w, b.h);
+    // Lit windows, a few per building.
+    ctx.fillStyle = 'rgba(255,200,120,0.55)';
+    const cols = Math.floor(b.w / 34);
+    const rows = Math.floor(b.h / 52);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (hash(r * 7 + c, b.x) < 0.45) {
+          ctx.fillRect(b.x + 12 + c * 34, GROUND_Y - b.h + 18 + r * 52, 16, 20);
+        }
+      }
+    }
   }
 }
 
-function drawSea(ctx, t) {
-  ctx.fillStyle = SEA;
+function drawStreet(ctx, t) {
+  // Sidewalk the structures stand on, then asphalt to the bottom.
+  ctx.fillStyle = '#8a7a66';
+  ctx.fillRect(0, 606, WORLD_W, 16);
+  ctx.fillStyle = '#6e6252';
+  for (let x = 0; x < WORLD_W; x += 64) {
+    ctx.fillRect(x, 606, 2, 16);
+  }
+  ctx.fillStyle = '#33302e';
   ctx.fillRect(0, GROUND_Y, WORLD_W, WORLD_H - GROUND_Y);
-  ctx.strokeStyle = SEA_LIGHT;
-  ctx.lineWidth = 2;
+  // Dashed centre line and a few cracks, so the street reads as a street.
+  ctx.fillStyle = 'rgba(232,224,204,0.5)';
+  for (let x = 20; x < WORLD_W; x += 72) {
+    ctx.fillRect(x, 676, 40, 4);
+  }
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.lineWidth = 1.5;
   for (let i = 0; i < 5; i++) {
-    const y = GROUND_Y + 14 + i * 16;
+    const x = 120 + hash(i, 31) * 1000;
     ctx.beginPath();
-    for (let x = 0; x <= WORLD_W; x += 16) {
-      const yy = y + Math.sin(x * 0.02 + t * 0.03 + i * 1.7) * 2.5;
-      if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
-    }
+    ctx.moveTo(x, GROUND_Y + 8);
+    ctx.lineTo(x + 14, GROUND_Y + 30);
+    ctx.lineTo(x + 4, GROUND_Y + 52);
     ctx.stroke();
   }
-  // Sun glitter on the water between the piers.
-  ctx.fillStyle = 'rgba(255,200,130,0.35)';
-  for (let i = 0; i < 9; i++) {
-    const x = 560 + hash(i, 21) * 200;
-    const y = GROUND_Y + 10 + hash(i, 23) * 70;
-    ctx.fillRect(x, y, 26 + hash(i, 29) * 30, 2);
-  }
+  // A chalk outline where the ball rests, and the yard's painted sign.
+  ctx.strokeStyle = 'rgba(255,210,62,0.7)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(470, 590, 34, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,210,62,0.85)';
+  ctx.font = '700 11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('BOLA DI SINI', 470, 646);
 }
 
-function drawDock(ctx, t) {
-  // Left pier (0..470) and right pier (810..1280), plank by plank.
-  for (const [x0, x1] of [[0, 470], [810, WORLD_W]]) {
-    ctx.fillStyle = '#5d3f24';
-    ctx.fillRect(x0, GROUND_Y - 26, x1 - x0, 26);
-    for (let x = x0; x < x1; x += 46) {
-      ctx.fillStyle = (Math.floor(x / 46) % 2 === 0) ? '#6b4a2c' : '#64452a';
-      ctx.fillRect(x + 1, GROUND_Y - 26, 44, 26);
-      ctx.strokeStyle = 'rgba(30,18,8,0.55)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      const gy = GROUND_Y - 18 + hash(x, 5) * 8;
-      ctx.moveTo(x + 4, gy);
-      ctx.bezierCurveTo(x + 16, gy + 3, x + 30, gy - 3, x + 42, gy + 1);
-      ctx.stroke();
-      ctx.fillStyle = '#2e2012';
-      ctx.beginPath();
-      ctx.arc(x + 6, GROUND_Y - 22, 2, 0, Math.PI * 2);
-      ctx.arc(x + 40, GROUND_Y - 22, 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.fillStyle = '#3a2a18';
-    ctx.fillRect(x0, GROUND_Y - 30, x1 - x0, 4);
-  }
-  // Containers stacked on the left pier, stencilled with their contents.
-  drawContainer(ctx, 60, GROUND_Y - 118, 150, 88, '#c65a3a', 'KOPI · 12T');
-  drawContainer(ctx, 230, GROUND_Y - 118, 150, 88, '#3f7d6b', 'REMPAH · 8T');
-  drawContainer(ctx, 900, GROUND_Y - 118, 150, 88, '#b98a2f', 'KAYU · 20T');
-  // The crane on the left pier.
-  ctx.strokeStyle = '#2c3247';
+// The yellow tower crane on the left: mast, jib out to the pivot, cab,
+// counter-jib and counterweight. The ball hangs from the jib tip.
+function drawCrane(ctx, t) {
+  ctx.strokeStyle = '#c78d1e';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(200, GROUND_Y);
+  ctx.lineTo(200, 130);
+  ctx.stroke();
+  ctx.strokeStyle = '#e8a13a';
   ctx.lineWidth = 8;
   ctx.beginPath();
-  ctx.moveTo(430, GROUND_Y - 26);
-  ctx.lineTo(430, 180);
-  ctx.lineTo(560, 210);
-  ctx.moveTo(430, 180);
-  ctx.lineTo(330, 220);
+  ctx.moveTo(200, 130);
+  ctx.lineTo(470, 130);
+  ctx.moveTo(200, 130);
+  ctx.lineTo(120, 130);
   ctx.stroke();
-  ctx.fillStyle = '#2c3247';
-  ctx.fillRect(408, 168, 44, 30);
-  ctx.strokeStyle = '#d8c49a';
+  // Lattice ticks along the mast and jib.
+  ctx.strokeStyle = '#c78d1e';
   ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(560, 210);
-  ctx.lineTo(560, 250 + Math.sin(t * 0.02) * 4);
-  ctx.stroke();
+  for (let y = 160; y < GROUND_Y; y += 46) {
+    ctx.beginPath();
+    ctx.moveTo(192, y);
+    ctx.lineTo(208, y + 22);
+    ctx.stroke();
+  }
+  // Cab and counterweight.
   ctx.fillStyle = '#e8a13a';
-  ctx.beginPath();
-  ctx.arc(560, 252 + Math.sin(t * 0.02) * 4, 7, 0, Math.PI * 2);
-  ctx.fill();
-}
-
-function drawContainer(ctx, x, y, w, h, color, label) {
-  ctx.fillStyle = color;
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  for (let i = 1; i < 6; i++) ctx.fillRect(x + (w / 6) * i, y, 2, h);
-  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
-  ctx.fillStyle = 'rgba(242,234,216,0.92)';
-  ctx.font = '700 13px system-ui, sans-serif';
+  ctx.fillRect(178, 138, 44, 34);
+  ctx.fillStyle = '#2c3247';
+  ctx.fillRect(96, 122, 26, 34);
+  ctx.fillStyle = '#2c3247';
+  ctx.font = '700 12px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(label, x + w / 2, y + h / 2 + 5);
-}
-
-function drawTarget(ctx, target, t) {
-  if (!target) return;
-  ctx.save();
-  ctx.strokeStyle = '#ffd23e';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.arc(target.x, target.y, target.r, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,210,62,0.5)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(target.x, target.y, target.r * 0.6, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.fillStyle = '#ffd23e';
-  ctx.font = '700 15px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  const pulse = 0.7 + Math.sin(t * 0.08) * 0.3;
-  ctx.globalAlpha = pulse;
-  ctx.fillText('TARGET NUSA', target.x, target.y - target.r - 10);
-  ctx.restore();
+  ctx.fillText('BIMO', 200, 160);
+  // Hook block at the jib tip, where the chain hangs.
+  ctx.fillStyle = '#2c3247';
+  ctx.fillRect(462, 124, 16, 14);
 }
 
 function drawLink(ctx, link, t) {
@@ -193,6 +173,28 @@ function drawLink(ctx, link, t) {
   const wobble = strain > 0.7 ? Math.sin(t * 0.9 + link.id) * 1.5 : 0;
   ctx.save();
   ctx.translate(0, wobble);
+  if (link.material === 'rantai') {
+    // The wrecking-ball chain: straight, dark, with link ticks.
+    ctx.strokeStyle = '#2c3247';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    ctx.strokeStyle = '#8fa3b8';
+    ctx.lineWidth = 1.5;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const steps = Math.floor(len / 14);
+    for (let i = 1; i < steps; i++) {
+      const px = a.x + ((b.x - a.x) * i) / steps;
+      const py = a.y + ((b.y - a.y) * i) / steps;
+      ctx.beginPath();
+      ctx.arc(px, py, 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
   if (link.type === 'rope') {
     // A rope hangs: draw it with a slight sag between its ends.
     const mx = (a.x + b.x) / 2;
@@ -220,7 +222,7 @@ function drawLink(ctx, link, t) {
     roundRect(ctx, 0, -link.width / 2, len, link.width, link.width / 2);
     ctx.fill();
     // Grain or rivets along the beam, so it reads as a material, not a line.
-    if (link.material === 'kayu' || link.material === 'peti') {
+    if (link.material === 'kayu' || link.material === 'peti' || link.material === 'bata') {
       ctx.strokeStyle = mat.dark;
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -267,56 +269,39 @@ function drawNode(ctx, n, t) {
     ctx.restore();
     return;
   }
-  if (n.kind === 'beacon') {
-    const glow = ctx.createRadialGradient(n.x, n.y, 2, n.x, n.y, 34);
-    const on = 0.5 + Math.sin(t * 0.12) * 0.5;
-    glow.addColorStop(0, `rgba(255,210,62,${0.85 * on + 0.15})`);
-    glow.addColorStop(1, 'rgba(255,210,62,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(n.x - 36, n.y - 36, 72, 72);
-    ctx.fillStyle = '#ffd23e';
+  if (n.kind === 'crown') {
+    // A roof peak: a terracotta diamond crowning the tower.
+    ctx.fillStyle = '#c65a3a';
     ctx.beginPath();
-    ctx.arc(n.x, n.y, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#7a5b00';
-    ctx.font = '700 11px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('SUAR', n.x, n.y - 16);
-    ctx.restore();
-    return;
-  }
-  if (n.balloon) {
-    ctx.strokeStyle = '#efe0b8';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(n.x, n.y);
-    ctx.lineTo(n.x, n.y - 34);
-    ctx.stroke();
-    ctx.fillStyle = '#d94f3d';
-    ctx.beginPath();
-    ctx.arc(n.x, n.y - 52, 17, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#f2a49a';
-    ctx.beginPath();
-    ctx.arc(n.x - 5, n.y - 57, 6, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    return;
-  }
-  if (n.thruster) {
-    const th = n.thruster;
-    ctx.translate(n.x, n.y);
-    ctx.rotate(th.angle);
-    ctx.fillStyle = '#e8a13a';
-    roundRect(ctx, -4, -7, 16, 14, 3);
-    ctx.fill();
-    ctx.fillStyle = '#9c6414';
-    ctx.beginPath();
-    ctx.moveTo(12, -7);
-    ctx.lineTo(20, 0);
-    ctx.lineTo(12, 7);
+    ctx.moveTo(n.x, n.y - 12);
+    ctx.lineTo(n.x + 12, n.y);
+    ctx.lineTo(n.x, n.y + 12);
+    ctx.lineTo(n.x - 12, n.y);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = '#8f3a20';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  if (n.kind === 'ball') {
+    // Bola Besi Bimo: a big steel ball with a highlight and its name.
+    const g = ctx.createRadialGradient(n.x - 9, n.y - 10, 4, n.x, n.y, 28);
+    g.addColorStop(0, '#e8eef4');
+    g.addColorStop(0.5, '#8fa3b8');
+    g.addColorStop(1, '#4a5a6c');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(n.x, n.y, 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#2c3247';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = '#2c3247';
+    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('BIMO', n.x, n.y + 4);
     ctx.restore();
     return;
   }
@@ -332,6 +317,10 @@ function drawNode(ctx, n, t) {
 
 function drawCrate(ctx, crate) {
   const c = crate.corners;
+  // A shattered frame: the corners have flown apart, so there is no box
+  // left to draw — only the corner dots (drawn by drawNode) and dust.
+  // Without this a blasted domino draws as a giant sail across the yard.
+  if (crate.links.some((l) => l.broken)) return;
   const cx = crate.cx();
   const cy = crate.cy();
   if (crate.barrel) {
@@ -371,6 +360,25 @@ function drawCrate(ctx, crate) {
       ctx.arc(cx + 7, cy - crate.size / 2 - 9, 2.5 + Math.random() * 1.5, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+    return;
+  }
+  if (crate.domino) {
+    // A domino: a plain teal slab with one dot — it reads at a glance.
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(c[0].x, c[0].y);
+    for (let i = 1; i < 4; i++) ctx.lineTo(c[i].x, c[i].y);
+    ctx.closePath();
+    ctx.fillStyle = '#2f8f6b';
+    ctx.fill();
+    ctx.strokeStyle = '#1d5c44';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#e8f4ee';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
     return;
   }
@@ -438,20 +446,30 @@ function drawHud(ctx, g) {
   ctx.textAlign = 'left';
   ctx.fillStyle = INK;
   ctx.font = '700 16px Georgia, serif';
-  ctx.fillText(`${c.num ? `Kontrak ${c.num} — ` : ''}${c.name}`, 14, 20);
+  ctx.fillText(`${c.num ? `Pekerjaan ${c.num} — ` : ''}${c.name}`, 14, 20);
   ctx.font = '400 12px system-ui, sans-serif';
   ctx.fillStyle = MUTED;
   ctx.fillText(c.goal, 14, 38);
-  // Wind gauge: the named wind, always readable.
-  const knots = knotsOf(g.windSpeed);
-  const dir = g.windSpeed >= 0 ? '→' : '←';
-  ctx.textAlign = 'right';
-  ctx.fillStyle = INK;
-  ctx.font = '700 14px system-ui, sans-serif';
-  ctx.fillText(`Angin Senja ${dir} ${knots} kn`, WORLD_W - 330, 20);
-  ctx.fillStyle = MUTED;
-  ctx.font = '400 12px system-ui, sans-serif';
-  ctx.fillText(g.gust > 0.6 ? 'Hembusan kencang!' : 'Angin tenang', WORLD_W - 330, 38);
+  // The destruction meter, dead centre: the number the whole game is about.
+  const pct = Math.round(g.destruction);
+  const cx = WORLD_W / 2;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = pct >= (c.targetPct || 0) && c.targetPct ? '#8fd07a' : INK;
+  ctx.font = '700 19px system-ui, sans-serif';
+  ctx.fillText(`HANCUR ${pct}%`, cx, 21);
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  roundRect(ctx, cx - 120, 28, 240, 10, 5);
+  ctx.fill();
+  ctx.fillStyle = pct >= (c.targetPct || 0) && c.targetPct ? '#8fd07a' : ACCENT;
+  if (pct > 0) {
+    roundRect(ctx, cx - 120, 28, 240 * Math.min(1, pct / 100), 10, 5);
+    ctx.fill();
+  }
+  if (c.targetPct) {
+    ctx.fillStyle = INK;
+    ctx.font = '400 11px system-ui, sans-serif';
+    ctx.fillText(`target ${c.targetPct}%`, cx + 140, 37);
+  }
   // Budget, score, timer.
   ctx.textAlign = 'left';
   ctx.fillStyle = INK;
@@ -461,7 +479,19 @@ function drawHud(ctx, g) {
   ctx.fillStyle = MUTED;
   ctx.font = '400 12px system-ui, sans-serif';
   ctx.fillText(g.mode === 'test' ? `Uji: ${Math.max(0, g.timeLeft).toFixed(0)} dtk` : 'Mode bangun — tekan UJI', WORLD_W - 210, 38);
-  ctx.fillText(`Mandor Raka`, WORLD_W - 110, 38);
+  ctx.fillText('Mandor Bimo', WORLD_W - 110, 38);
+  // Combo shout, when a chain is running.
+  if (g.combo >= 2) {
+    const pulse = 1 + Math.sin(g.time * 0.3) * 0.08;
+    ctx.save();
+    ctx.translate(WORLD_W / 2, 92);
+    ctx.scale(pulse, pulse);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd23e';
+    ctx.font = '700 30px Georgia, serif';
+    ctx.fillText(`KOMBO x${g.combo}!`, 0, 0);
+    ctx.restore();
+  }
 }
 
 function drawToolbar(ctx, g) {
@@ -496,16 +526,11 @@ function drawToolbar(ctx, g) {
       ctx.moveTo(x + 10, y + 18);
       ctx.quadraticCurveTo(x + 21, y + 34, x + 32, y + 18);
       ctx.stroke();
-    } else if (mat.kind === 'attach' && item.tool === 'balon') {
+    } else if (item.tool === 'domino') {
+      ctx.fillRect(x + 16, y + 14, 10, 22);
+      ctx.fillStyle = '#e8f4ee';
       ctx.beginPath();
-      ctx.arc(x + 21, y + 22, 9, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (mat.kind === 'attach') {
-      ctx.beginPath();
-      ctx.moveTo(x + 12, y + 22);
-      ctx.lineTo(x + 30, y + 22);
-      ctx.lineTo(x + 24, y + 28);
-      ctx.closePath();
+      ctx.arc(x + 21, y + 25, 2.5, 0, Math.PI * 2);
       ctx.fill();
     } else if (mat.kind === 'spawn') {
       // A powder keg: a red barrel with a fuse.
@@ -541,14 +566,14 @@ function drawToolbar(ctx, g) {
   ctx.font = '400 11px system-ui, sans-serif';
   ctx.fillText('[7]', ex + 12, y + 39);
   x = ex + 74;
-  // The UJI button: the biggest, warmest control on the bar.
+  // The RUNTUHKAN button: the biggest, warmest control on the bar.
   const testing = g.mode === 'test';
   ctx.fillStyle = testing ? '#8a4a3a' : '#c65a3a';
   roundRect(ctx, x, y + 8, 150, 40, 8);
   ctx.fill();
   ctx.fillStyle = '#fff4e0';
   ctx.font = '700 15px system-ui, sans-serif';
-  ctx.fillText(testing ? '■ BERHENTI' : '▶ UJI [Spasi]', x + 16, y + 33);
+  ctx.fillText(testing ? '■ BERHENTI' : '▶ RUNTUHKAN', x + 16, y + 33);
   x += 160;
   // Reset + sound, small and quiet.
   ctx.fillStyle = 'rgba(255,255,255,0.05)';
@@ -568,6 +593,17 @@ function drawToolbar(ctx, g) {
     ctx.stroke();
     ctx.setLineDash([]);
   }
+  // Ball-drag hint: a line from the crane pivot to the cursor while pulling.
+  if (g.draggingBall) {
+    ctx.strokeStyle = 'rgba(255,210,62,0.9)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.moveTo(470, 130);
+    ctx.lineTo(g.mouse.x, g.mouse.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   // Toast line above the toolbar.
   if (g.toast) {
     ctx.fillStyle = 'rgba(14,18,32,0.85)';
@@ -582,29 +618,26 @@ function drawToolbar(ctx, g) {
 }
 
 function drawTitle(ctx, g) {
-  ctx.fillStyle = 'rgba(12,14,28,0.72)';
+  ctx.fillStyle = 'rgba(12,14,28,0.60)';
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
   ctx.textAlign = 'center';
-  ctx.fillStyle = ACCENT;
-  ctx.font = '700 15px system-ui, sans-serif';
-  ctx.fillText('PELABUHAN TANJUNG SENJA · 17.40 · AIR SURUT', WORLD_W / 2, 108);
   ctx.fillStyle = INK;
-  ctx.font = '700 78px Georgia, serif';
-  ctx.fillText('DERMAGA SENJA', WORLD_W / 2, 196);
+  ctx.font = '700 84px Georgia, serif';
+  ctx.fillText('RUNTUH RAYA', WORLD_W / 2, 180);
   ctx.font = 'italic 400 24px Georgia, serif';
   ctx.fillStyle = MUTED;
-  ctx.fillText('Bangun. Jatuhkan. Hancurkan. — Tali-Balok + Tong Mesiu', WORLD_W / 2, 236);
+  ctx.fillText('Tarik Bola Besi Bimo, lepaskan, dan lihat kotanya runtuh.', WORLD_W / 2, 222);
   ctx.font = '400 15px system-ui, sans-serif';
   ctx.fillStyle = INK;
-  ctx.fillText('Mandor Raka butuh tanganmu. Bangun dari kayu, baja, tali, balon, pendorong dan tong mesiu —', WORLD_W / 2, 282);
-  ctx.fillText('lalu tekan UJI dan lihat apakah buatanmu bertahan… atau hancur berantai.', WORLD_W / 2, 304);
-  // Contract cards.
+  ctx.fillText('Mandor Bimo menyerahkan dereknya. Bangun dari kayu, baja, tali, dan bata — pasang domino dan tong mesiu —', WORLD_W / 2, 268);
+  ctx.fillText('lalu tekan RUNTUHKAN dan hitung berapa persen yang jatuh.', WORLD_W / 2, 290);
+  // Job cards.
   const cards = g.contractList;
   const cw = 280, gap = 16;
   const x0 = (WORLD_W - (cw * 4 + gap * 3)) / 2;
   cards.forEach((c, i) => {
     const x = x0 + i * (cw + gap);
-    const y = 340;
+    const y = 330;
     ctx.fillStyle = 'rgba(20,26,46,0.92)';
     roundRect(ctx, x, y, cw, 150, 12);
     ctx.fill();
@@ -614,7 +647,7 @@ function drawTitle(ctx, g) {
     ctx.textAlign = 'left';
     ctx.fillStyle = ACCENT;
     ctx.font = '700 13px system-ui, sans-serif';
-    ctx.fillText(`KONTRAK ${c.num}`, x + 18, y + 30);
+    ctx.fillText(c.num ? `PEKERJAAN ${c.num}` : 'LAPANGAN BEBAS', x + 18, y + 30);
     ctx.fillStyle = INK;
     ctx.font = '700 19px Georgia, serif';
     ctx.fillText(c.name, x + 18, y + 60);
@@ -626,16 +659,17 @@ function drawTitle(ctx, g) {
   });
   // Start button.
   ctx.fillStyle = '#c65a3a';
-  roundRect(ctx, WORLD_W / 2 - 130, 530, 260, 52, 10);
+  roundRect(ctx, WORLD_W / 2 - 130, 520, 260, 52, 10);
   ctx.fill();
   ctx.fillStyle = '#fff4e0';
   ctx.font = '700 19px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('Mulai: Runtuhkan Menara', WORLD_W / 2, 563);
+  ctx.fillText('Mulai: Runtuhkan Menara', WORLD_W / 2, 553);
   ctx.fillStyle = MUTED;
   ctx.font = '400 13px system-ui, sans-serif';
-  ctx.fillText('Klik kartu kontrak untuk memilih · 1–7 ganti alat · Spasi uji · R ulang · M suara', WORLD_W / 2, 612);
-  ctx.fillText('Semua gambar, suara, dan fisika dibuat di dalam game ini — tanpa unduhan dari luar.', WORLD_W / 2, 636);
+  ctx.fillText('Klik kartu pekerjaan untuk memilih · 1–7 ganti alat · Spasi uji · R ulang · M suara', WORLD_W / 2, 602);
+  ctx.fillText('Seret Bola Besi Bimo untuk menariknya ke belakang sebelum tekan RUNTUHKAN.', WORLD_W / 2, 626);
+  ctx.fillText('Semua gambar, suara, dan fisika dibuat di dalam game ini — tanpa unduhan dari luar.', WORLD_W / 2, 650);
 }
 
 function drawResult(ctx, g) {
@@ -645,31 +679,31 @@ function drawResult(ctx, g) {
   ctx.textAlign = 'center';
   ctx.fillStyle = win ? '#8fd07a' : '#e0785a';
   ctx.font = '700 54px Georgia, serif';
-  ctx.fillText(win ? 'KONTRAK SELESAI' : 'KONTRAK GAGAL', WORLD_W / 2, 250);
+  ctx.fillText(win ? 'RUNTUH!' : 'BELUM RUNTUH', WORLD_W / 2, 250);
   ctx.fillStyle = INK;
   ctx.font = '400 20px system-ui, sans-serif';
   ctx.fillText(g.result.reason, WORLD_W / 2, 300);
   ctx.font = '700 22px system-ui, sans-serif';
   ctx.fillStyle = ACCENT;
-  ctx.fillText(`Skor: ${g.score}  ·  Bahan tersisa: ${g.budget}`, WORLD_W / 2, 348);
+  ctx.fillText(`Skor: ${g.score}  ·  Bahan tersisa: ${g.budget}  ·  Hancur: ${Math.round(g.destruction)}%`, WORLD_W / 2, 348);
   ctx.fillStyle = '#c65a3a';
   roundRect(ctx, WORLD_W / 2 - 150, 400, 300, 52, 10);
   ctx.fill();
   ctx.fillStyle = '#fff4e0';
   ctx.font = '700 18px system-ui, sans-serif';
-  ctx.fillText(win ? 'Lanjut ke Kontrak Berikutnya' : 'Coba Lagi', WORLD_W / 2, 433);
+  ctx.fillText(win ? 'Lanjut ke Pekerjaan Berikutnya' : 'Coba Lagi', WORLD_W / 2, 433);
   ctx.fillStyle = MUTED;
   ctx.font = '400 14px system-ui, sans-serif';
-  ctx.fillText('Atau tekan Esc untuk kembali ke dermaga', WORLD_W / 2, 490);
+  ctx.fillText('Atau tekan Esc untuk kembali ke lapangan', WORLD_W / 2, 490);
 }
 
 export function render(ctx, g) {
   const t = g.time;
   ctx.clearRect(0, 0, WORLD_W, WORLD_H);
   drawSky(ctx, t);
-  drawSea(ctx, t);
-  drawDock(ctx, t);
-  drawTarget(ctx, g.target, t);
+  drawTown(ctx);
+  drawStreet(ctx, t);
+  drawCrane(ctx, t);
   const world = g.world;
   for (const link of world.links) drawLink(ctx, link, t);
   for (const crate of world.crates) drawCrate(ctx, crate);

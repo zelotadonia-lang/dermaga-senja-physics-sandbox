@@ -1,14 +1,16 @@
-// main.js — Dermaga Senja, a physics sandbox set on a harbour pier at dusk.
-// Mandor Raka hands the player three contracts; the player builds with the
-// rope-and-beam system, presses UJI, and watches the structure hold or fail.
+// main.js — Runtuh Raya, a physics demolition playground in a block town.
+// Mandor Bimo hands the player one wrecking ball; the player pulls it back,
+// lets it fly, and watches the town come down — measured live as HANCUR %.
 
 import {
   GROUND_Y, WORLD_H, WORLD_W, addLink, addNode, createLink, createNode,
-  createWorld, removeBarrel, removeLink, removeNode, spawnBarrel, stepWorld,
+  createWorld, removeBarrel, removeLink, removeNode, spawnBarrel, spawnDomino,
+  stepWorld,
 } from './physics.js';
-import { CONTRACTS, FREEPLAY, OPERATOR } from './levels.js';
-import { MATERIALS, TOOLBAR, knotsOf, windFor } from './materials.js';
-import { burst, createEffects, flame, rainDrop, stepEffects } from './effects.js';
+import { CONTRACTS, FREEPLAY, OPERATOR } from './demolition.js';
+import { destructionPct } from './wreckingball.js';
+import { MATERIALS, TOOLBAR, windFor } from './materials.js';
+import { burst, createEffects, stepEffects } from './effects.js';
 import { render } from './render.js';
 import { bindInput } from './input.js';
 import { createAudio, setWindLevel, sfx, toggleMute } from './audio.js';
@@ -24,7 +26,7 @@ const shotName = params.get('shot');
 const game = {
   mode: 'title',
   contract: CONTRACTS[0],
-  contractList: CONTRACTS,
+  contractList: [...CONTRACTS, FREEPLAY],
   world: createWorld(),
   fx: createEffects(),
   audio: createAudio(),
@@ -44,7 +46,13 @@ const game = {
   state: null,
   target: null,
   hint: '',
-  lastThruster: null,
+  ball: null,
+  draggingBall: null,
+  destruction: 0,
+  maxDestruction: 0,
+  combo: 0,
+  comboUntil: 0,
+  demo: null,
   contractIndex: 0,
 };
 
@@ -59,7 +67,7 @@ function loadContract(index) {
   game.contractIndex = index;
   game.world = createWorld();
   game.state = c.setup(game.world);
-  game.target = c.target ?? null;
+  game.ball = game.state.ball ?? null;
   game.budget = c.budget;
   game.testTime = 0;
   game.timeLeft = c.timeLimit;
@@ -67,8 +75,11 @@ function loadContract(index) {
   game.result = null;
   game.hint = c.briefing;
   game.pending = null;
-  game.lastThruster = null;
-  for (const n of game.world.nodes) if (n.thruster) n.thruster.on = false;
+  game.draggingBall = null;
+  game.destruction = 0;
+  game.maxDestruction = 0;
+  game.combo = 0;
+  game.comboUntil = 0;
   document.getElementById('status').textContent =
     `${c.name}. ${c.goal}. Anggaran ${c.budget} bahan.`;
 }
@@ -77,11 +88,52 @@ function loadFreeplay() {
   game.contract = FREEPLAY;
   game.world = createWorld();
   game.state = FREEPLAY.setup(game.world);
-  game.target = null;
+  game.ball = game.state.ball ?? null;
   game.budget = FREEPLAY.budget;
   game.mode = 'build';
   game.result = null;
   game.hint = FREEPLAY.briefing;
+  game.destruction = 0;
+  game.maxDestruction = 0;
+  game.combo = 0;
+  game.comboUntil = 0;
+  game.draggingBall = null;
+}
+
+// The title screen runs a live demolition behind it: the tower job, the
+// ball pulled back, the kegs lit — rebuilt whenever the tower is down.
+function loadDemo() {
+  const world = createWorld();
+  const state = CONTRACTS[0].setup(world);
+  game.world = world;
+  game.state = state;
+  game.ball = state.ball ?? null;
+  game.contract = CONTRACTS[0];
+  game.mode = 'title';
+  game.result = null;
+  game.destruction = 0;
+  game.demo = { t: 0 };
+  pullBall(200, 360);
+  world.armed = true;
+}
+
+// Pull the wrecking ball to a point on the chain's arc — the chain is
+// always taut when held, so a drag puts the ball on the arc, never slack
+// inside it. A slack release wastes the drop and the ball arrives too slow
+// to break anything.
+function pullBall(x, y) {
+  const b = game.ball;
+  if (!b) return;
+  const dx = x - b.pivot.x;
+  const dy = y - b.pivot.y;
+  const d = Math.hypot(dx, dy) || 1;
+  if (d < 30) return;
+  const nx = b.pivot.x + (dx / d) * b.ropeLen;
+  const ny = b.pivot.y + (dy / d) * b.ropeLen;
+  b.ball.x = nx;
+  b.ball.y = ny;
+  b.ball.px = nx;
+  b.ball.py = ny;
 }
 
 // ---- building ------------------------------------------------------------
@@ -145,12 +197,28 @@ function tryPlaceLink(x1, y1, x2, y2, materialId) {
   return true;
 }
 
+function removeCrate(world, crate) {
+  for (const n of crate.corners) removeNode(world, n);
+  world.crates = world.crates.filter((c) => c !== crate);
+  world.barrels = world.barrels.filter((b) => b !== crate);
+}
+
 function eraseAt(x, y) {
   // A keg goes as one piece, with a half refund, before beams are checked.
   for (const b of [...game.world.barrels]) {
     if (Math.hypot(b.cx() - x, b.cy() - y) < 26) {
       removeBarrel(game.world, b);
       game.budget += Math.floor((MATERIALS.mesiu.cost ?? 25) / 2);
+      burst(game.fx, x, y, 'dust', 6, 1.2);
+      sfx.click(game.audio);
+      return;
+    }
+  }
+  // A domino goes as one piece too.
+  for (const d of [...game.world.crates]) {
+    if (d.domino && Math.hypot(d.cx() - x, d.cy() - y) < 30) {
+      removeCrate(game.world, d);
+      game.budget += Math.floor((MATERIALS.domino.cost ?? 8) / 2);
       burst(game.fx, x, y, 'dust', 6, 1.2);
       sfx.click(game.audio);
       return;
@@ -166,7 +234,7 @@ function eraseAt(x, y) {
     return;
   }
   const node = nearestNode(x, y, 14);
-  if (node && !node.pinned && node.kind !== 'crate' && node.kind !== 'beacon') {
+  if (node && !node.pinned && node.kind !== 'crate' && node.kind !== 'beacon' && node.kind !== 'ball') {
     const refund = game.world.links.filter((l) => l.a === node || l.b === node)
       .reduce((s, l) => s + Math.floor((MATERIALS[l.material]?.cost ?? 0) / 2), 0);
     removeNode(game.world, node);
@@ -182,29 +250,24 @@ function placeBarrelAt(x, y) {
     say(`Bahan tidak cukup — ${mat.name} butuh ${mat.cost} bahan.`);
     return;
   }
-  if (y > GROUND_Y - 20) { say('Terlalu rendah — letakkan tong di atas dermaga.'); return; }
+  if (y > GROUND_Y - 20) { say('Terlalu rendah — letakkan tong di atas jalan.'); return; }
   spawnBarrel(game.world, x, y);
   game.budget -= mat.cost;
   burst(game.fx, x, y, 'spark', 8, 1.5);
   sfx.place(game.audio);
 }
 
-function attachAt(x, y) {
-  const node = nearestNode(x, y, 26);
-  if (!node) { say('Klik tepat pada simpul untuk memasang ini.'); return; }
-  if (node.pinned || node.kind === 'anchor') { say('Tidak bisa dipasang pada baut dermaga.'); return; }
-  const mat = MATERIALS[game.tool];
-  if (game.budget < mat.cost) { say(`Bahan tidak cukup — ${mat.name} butuh ${mat.cost} bahan.`); return; }
-  if (game.tool === 'balon') {
-    if (node.balloon) { say('Simpul ini sudah punya balon.'); return; }
-    node.balloon = true;
-  } else {
-    if (node.thruster) { say('Simpul ini sudah punya pendorong.'); return; }
-    node.thruster = { angle: -0.7, power: 0.55, on: false };
-    game.lastThruster = node;
+function placeDominoAt(x, y) {
+  const mat = MATERIALS.domino;
+  if (game.budget < mat.cost) {
+    say(`Bahan tidak cukup — ${mat.name} butuh ${mat.cost} bahan.`);
+    return;
   }
+  const cy = Math.min(y, 600);
+  if (cy < 60) { say('Terlalu tinggi — domino berdiri di jalan.'); return; }
+  spawnDomino(game.world, x, cy);
   game.budget -= mat.cost;
-  burst(game.fx, node.x, node.y, 'spark', 8, 1.5);
+  burst(game.fx, x, cy, 'spark', 8, 1.5);
   sfx.place(game.audio);
 }
 
@@ -230,11 +293,11 @@ function toolbarHit(x, y) {
 }
 
 function titleHit(x, y) {
-  if (inRect(x, y, WORLD_W / 2 - 130, 530, 260, 52)) return { action: 'start' };
+  if (inRect(x, y, WORLD_W / 2 - 130, 520, 260, 52)) return { action: 'start' };
   const cw = 280, gap = 16;
   const x0 = (WORLD_W - (cw * 4 + gap * 3)) / 2;
   for (let i = 0; i < 4; i++) {
-    if (inRect(x, y, x0 + i * (cw + gap), 340, cw, 150)) return { action: 'contract', index: i };
+    if (inRect(x, y, x0 + i * (cw + gap), 330, cw, 150)) return { action: 'contract', index: i };
   }
   return null;
 }
@@ -262,20 +325,22 @@ game.toggleTest = () => {
     game.testTime = 0;
     game.timeLeft = game.contract.timeLimit;
     game.world.armed = true; // keg fuses light the moment the test starts
-    for (const n of game.world.nodes) if (n.thruster) n.thruster.on = false;
-    say('UJI dimulai — perhatikan tegangan balok yang memerah.');
+    game.destruction = 0;
+    game.maxDestruction = 0;
+    game.combo = 0;
+    game.comboUntil = 0;
+    say('RUNTUHKAN! Perhatikan balok yang memerah sebelum patah.');
     sfx.click(game.audio);
   } else if (game.mode === 'test') {
     game.mode = 'build';
     game.testTime = 0;
-    for (const n of game.world.nodes) if (n.thruster) n.thruster.on = false;
-    say('Kembali ke mode bangun.');
+    say('Kembali ke mode bangun — tarik lagi bolanya.');
   }
 };
 
 game.resetLevel = () => {
   loadContract(game.contract.id === 'bebas' ? 0 : game.contractIndex);
-  say('Dermaga diulang dari awal kontrak ini.');
+  say('Lapangan diulang dari awal pekerjaan ini.');
 };
 
 game.toggleMute = () => {
@@ -284,18 +349,7 @@ game.toggleMute = () => {
 };
 
 game.toTitle = () => {
-  game.mode = 'title';
-  game.result = null;
-};
-
-game.nudgeThruster = (key) => {
-  const n = game.lastThruster;
-  if (!n || !n.thruster) { say('Pasang Pendorong Raka dulu, lalu arahkan dengan tombol panah.'); return; }
-  const step = Math.PI / 12;
-  if (key === 'arrowleft') n.thruster.angle -= step;
-  if (key === 'arrowright') n.thruster.angle += step;
-  if (key === 'arrowup') n.thruster.angle = -Math.PI / 2;
-  if (key === 'arrowdown') n.thruster.angle = Math.PI / 2;
+  loadDemo();
 };
 
 game.onPointerDown = (x, y, button) => {
@@ -319,10 +373,15 @@ game.onPointerDown = (x, y, button) => {
     return;
   }
   if (y < 50) return; // the top bar is not buildable ground
-  if (game.mode === 'test') return; // no building mid-test; watch it work
+  if (game.mode === 'test') return; // no building mid-test; watch it fall
+  // The wrecking ball is dragged, not built on: grab it when close.
+  if (game.ball && Math.hypot(game.ball.ball.x - x, game.ball.ball.y - y) < 44) {
+    game.draggingBall = game.ball.ball;
+    return;
+  }
   if (game.tool === 'hapus') { eraseAt(x, y); return; }
   if (game.tool === 'mesiu') { placeBarrelAt(x, y); return; }
-  if (game.tool === 'balon' || game.tool === 'thruster') { attachAt(x, y); return; }
+  if (game.tool === 'domino') { placeDominoAt(x, y); return; }
   const start = nearestNode(x, y);
   game.pending = start ? { node: start } : { x, y };
   game.pendingStart = { x, y };
@@ -331,9 +390,29 @@ game.onPointerDown = (x, y, button) => {
 game.onPointerMove = (x, y, drawing) => {
   game.mouse.x = x;
   game.mouse.y = y;
+  if (game.draggingBall && game.ball) {
+    const b = game.ball;
+    const dx = x - b.pivot.x;
+    const dy = y - b.pivot.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (d < 30) return;
+    // The chain stays taut: the ball rides the arc, never slack inside it.
+    const nx = b.pivot.x + (dx / d) * b.ropeLen;
+    const ny = b.pivot.y + (dy / d) * b.ropeLen;
+    const n = game.draggingBall;
+    n.px = n.x;
+    n.py = n.y;
+    n.x = nx;
+    n.y = ny;
+  }
 };
 
 game.onPointerUp = (x, y) => {
+  if (game.draggingBall) {
+    // Let go: the velocity from the last drag step stays in the ball.
+    game.draggingBall = null;
+    return;
+  }
   if (game.mode !== 'build' || !game.pending) return;
   const start = game.pending.node ?? null;
   const sx = start ? start.x : game.pending.x;
@@ -350,7 +429,7 @@ function advanceAfterResult() {
     if (next < CONTRACTS.length) loadContract(next);
     else {
       loadFreeplay();
-      say('Semua kontrak selesai. Dermaga ini milikmu sekarang.');
+      say('Semua pekerjaan selesai. Lapangan ini milikmu sekarang.');
     }
   } else {
     loadContract(game.contractIndex);
@@ -365,20 +444,20 @@ function finishContract(status, reason) {
   game.mode = 'result';
   game.result = { status, reason };
   if (status === 'pass') {
-    const earned = 100 + game.budget;
+    const earned = 100 + game.budget + Math.round(game.maxDestruction);
     game.score += earned;
-    say(`Kontrak selesai! +${earned} skor.`);
+    say(`Pekerjaan selesai! +${earned} skor.`);
     sfx.win(game.audio);
   } else {
     sfx.lose(game.audio);
   }
   document.getElementById('status').textContent =
-    `${game.contract.name}: ${status === 'pass' ? 'lulus' : 'gagal'} — ${reason}`;
+    `${game.contract.name}: ${status === 'pass' ? 'runtuh' : 'belum runtuh'} — ${reason}`;
 }
 
 function frame() {
   game.time++;
-  const w = windFor(game.contract.id, game.time, game.contract.id === 'badai');
+  const w = windFor(game.contract.id, game.time);
   game.windSpeed = w.speed;
   game.gust = w.gust;
   game.world.windTarget = w.speed;
@@ -387,21 +466,17 @@ function frame() {
     game.testTime += 1 / 60;
     if (game.contract.timeLimit) game.timeLeft = Math.max(0, game.contract.timeLimit - game.testTime);
     stepWorld(game.world);
-    // Thruster flames and storm rain.
-    for (const n of game.world.nodes) {
-      if (n.thruster?.on) flame(game.fx, n.x + Math.cos(n.thruster.angle) * 20, n.y + Math.sin(n.thruster.angle) * 20, n.thruster.angle);
-    }
-    if (game.contract.id === 'badai' && Math.random() < 0.5) {
-      rainDrop(game.fx, Math.random() * WORLD_W, -4);
-    }
+    game.destruction = destructionPct(game.world);
+    game.maxDestruction = Math.max(game.maxDestruction, game.destruction);
+    if (game.time > game.comboUntil) game.combo = 0;
     for (const b of game.world.breaks) {
       burst(game.fx, b.x, b.y, 'dust', 10, 2);
       burst(game.fx, b.x, b.y, 'spark', 4, 1.6);
       sfx.snap(game.audio);
     }
-    for (const s of game.world.splashes) {
-      burst(game.fx, s.x, s.y, 'splash', 16, 2.6);
-      sfx.splash(game.audio);
+    if (game.world.breaks.length >= 4) {
+      game.combo += 1;
+      game.comboUntil = game.time + 150;
     }
     for (const l of game.world.landings) {
       if (l.hard) { burst(game.fx, l.x, l.y, 'dust', 8, 1.8); sfx.thud(game.audio); }
@@ -410,18 +485,25 @@ function frame() {
       burst(game.fx, e.x, e.y, 'flame', 26, 4.2);
       burst(game.fx, e.x, e.y, 'spark', 14, 5.2);
       burst(game.fx, e.x, e.y, 'dust', 12, 3.0);
+      game.combo += 1;
+      game.comboUntil = game.time + 150;
       sfx.boom(game.audio);
     }
     const verdict = game.contract.check(game.world, game.state, game.testTime);
     if (verdict) finishContract(verdict.status, verdict.reason);
   }
-  if (shotName && game.mode === 'test') {
-    // A screenshot scene is frozen at its scripted moment; only the flames
-    // and the rain keep moving, so the frame still reads as alive.
-    for (const n of game.world.nodes) {
-      if (n.thruster?.on) flame(game.fx, n.x + Math.cos(n.thruster.angle) * 20, n.y + Math.sin(n.thruster.angle) * 20, n.thruster.angle);
+  if (game.mode === 'title' && !shotName && game.demo) {
+    // The title demo: a demolition running behind the title, rebuilt when
+    // the tower is down or the loop has run its course.
+    game.demo.t++;
+    stepWorld(game.world);
+    for (const e of game.world.explosions) {
+      burst(game.fx, e.x, e.y, 'flame', 26, 4.2);
+      burst(game.fx, e.x, e.y, 'spark', 14, 5.2);
+      burst(game.fx, e.x, e.y, 'dust', 12, 3.0);
     }
-    if (game.contract.id === 'badai' && Math.random() < 0.5) rainDrop(game.fx, Math.random() * WORLD_W, -4);
+    for (const b of game.world.breaks) burst(game.fx, b.x, b.y, 'dust', 8, 2);
+    if (game.demo.t > 14 * 60 || destructionPct(game.world) >= 95) loadDemo();
   }
   stepEffects(game.fx);
   if (game.toast && game.time > game.toastUntil) game.toast = '';
@@ -430,124 +512,82 @@ function frame() {
 }
 
 // ---- screenshot scenes ----------------------------------------------------
-// ?shot=cover|bridge|launch|storm builds a scene with the game's own tools,
+// ?shot=cover|domino|benteng|bebas builds a scene with the game's own tools,
 // runs the physics forward, and leaves the frame ready for a capture.
 
-function shotBridge() {
-  // A triangulated truss across the gap, built beam by beam like a player
-  // would: a wooden deck, a steel top chord, verticals and diagonals.
-  const deck = [[470, 580], [545, 600], [620, 606], [695, 606], [770, 600], [810, 580]];
-  const top = [[470, 540], [545, 545], [620, 540], [695, 545], [770, 540], [810, 540]];
-  for (let i = 0; i < deck.length - 1; i++) tryPlaceLink(deck[i][0], deck[i][1], deck[i + 1][0], deck[i + 1][1], 'kayu');
-  for (let i = 0; i < top.length - 1; i++) tryPlaceLink(top[i][0], top[i][1], top[i + 1][0], top[i + 1][1], 'baja');
-  for (let i = 1; i <= 4; i++) tryPlaceLink(top[i][0], top[i][1], deck[i][0], deck[i][1], 'kayu');
-  const diagonals = [
-    [deck[1], top[2]], [deck[2], top[3]], [deck[3], top[4]],
-    [top[1], deck[2]], [top[2], deck[3]], [top[3], deck[4]],
-  ];
-  for (const [p, q] of diagonals) tryPlaceLink(p[0], p[1], q[0], q[1], 'kayu');
+function blastFx() {
+  for (const e of game.world.explosions) {
+    burst(game.fx, e.x, e.y, 'flame', 26, 4.2);
+    burst(game.fx, e.x, e.y, 'spark', 14, 5.2);
+    burst(game.fx, e.x, e.y, 'dust', 12, 3.0);
+  }
+  for (const b of game.world.breaks) burst(game.fx, b.x, b.y, 'dust', 10, 2);
 }
 
 function setupShot(name) {
   game.budget = 999;
-  if (name === 'runtuh') {
+  if (name === 'cover') {
     loadContract(0);
     game.budget = 999;
-    // One more keg high on the tower's right leg, so the blast bites the
-    // middle storey as well as the feet — the whole tower goes at once.
-    spawnBarrel(game.world, 1010, 470);
+    pullBall(200, 360);
     game.mode = 'test';
     game.testTime = 0;
     game.world.armed = true;
-    // The fuses light at step 0 and blow at step 90; run 115 steps so the
-    // frame catches the tower mid-topple, flames still in the air, the
-    // beacon already falling toward the water.
-    for (let i = 0; i < 115; i++) {
+    // Run until the tower is well into its collapse, then stop: the frame
+    // catches the ball mid-swing, flames still in the air, the crown
+    // already falling.
+    for (let i = 0; i < 200; i++) {
       stepWorld(game.world);
-      for (const e of game.world.explosions) {
-        burst(game.fx, e.x, e.y, 'flame', 26, 4.2);
-        burst(game.fx, e.x, e.y, 'spark', 14, 5.2);
-        burst(game.fx, e.x, e.y, 'dust', 12, 3.0);
-      }
+      blastFx();
+      game.destruction = destructionPct(game.world);
       game.contract.check(game.world, game.state, i / 60);
+      if (game.destruction >= 55) break;
     }
     game.mode = 'test';
-  } else if (name === 'cover' || name === 'bridge') {
-    loadContract(1); // Jembatan untuk Sari is contract index 1 since rev2
+  } else if (name === 'domino') {
+    loadContract(1);
     game.budget = 999;
-    shotBridge();
     game.mode = 'test';
     game.testTime = 0;
-    // Run the drop: the hook rope snaps at 1s, the crate lands on the truss.
-    const steps = name === 'cover' ? 96 : 190;
-    for (let i = 0; i < steps; i++) {
-      stepWorld(game.world);
-      game.contract.check(game.world, game.state, i / 60);
-    }
-    if (name === 'cover') {
-      // Snap two deck beams so the cover catches the truss mid-collapse,
-      // the crate already on it, dust in the air.
-      const deckLinks = game.world.links.filter((l) => l.material === 'kayu' && l.a.y > 580 && l.b.y > 580);
-      for (const l of deckLinks.slice(1, 3)) l.broken = true;
-      game.world.links = game.world.links.filter((l) => !l.broken);
-      for (const b of deckLinks.slice(1, 3)) burst(game.fx, (b.a.x + b.b.x) / 2, (b.a.y + b.b.y) / 2, 'dust', 12, 2);
-      for (let i = 0; i < 14; i++) stepWorld(game.world);
-    }
-    game.mode = 'test';
-  } else if (name === 'launch') {
-    loadContract(2); // Luncurkan Kapsul Nusa is contract index 2 since rev2
-    game.budget = 999;
-    // A wooden A-frame launch tower over the cradle, built like a player
-    // would: two legs, a cross beam, and a rope tying the apex to Nusa.
-    tryPlaceLink(250, 612, 340, 470, 'kayu');
-    tryPlaceLink(400, 612, 340, 470, 'kayu');
-    tryPlaceLink(288, 545, 392, 545, 'baja');
-    tryPlaceLink(340, 470, 300, 556, 'tali');
-    const cap = game.state.capsule;
-    cap.corners[0].thruster = { angle: -0.9, power: 0.8, on: true };
-    cap.corners[2].thruster = { angle: -0.9, power: 0.8, on: true };
-    cap.corners[1].balloon = true;
-    game.mode = 'test';
-    game.testTime = 0;
-    for (let i = 0; i < 100; i++) {
-      stepWorld(game.world);
-      if (i === 60) {
-        // The hold snaps at 1s (the contract's own check does it); the
-        // launch kicks Nusa up and right, thrusters lit, and the next
-        // 40 steps carry it over the water gap.
-        for (const n of cap.corners) { n.px = n.x - 2.4; n.py = n.y + 3.4; }
-      }
-      if (i > 60) {
-        for (const n of cap.corners) {
-          if (n.thruster?.on) flame(game.fx, n.x + Math.cos(n.thruster.angle) * 20, n.y + Math.sin(n.thruster.angle) * 20, n.thruster.angle);
-        }
-      }
-      game.contract.check(game.world, game.state, i / 60);
-    }
-    game.mode = 'test';
-  } else if (name === 'storm') {
-    loadContract(3); // Badai Senja is contract index 3 since rev2
-    game.budget = 999;
-    // Brace the tower the way a careful player would: steel from the pier
-    // bolts to the top storey, ropes holding the lee side, and a steel leg
-    // from the beacon's own base anchor. No balloon on the beacon: lift
-    // up there would only tear the top joints apart.
-    tryPlaceLink(810, 540, 925, 500, 'baja');
-    tryPlaceLink(810, 580, 980, 500, 'tali');
-    tryPlaceLink(900, 618, 975, 500, 'baja');
-    tryPlaceLink(810, 540, 930, 440, 'baja');
-    tryPlaceLink(1000, 618, 970, 440, 'baja');
-    tryPlaceLink(810, 580, 930, 440, 'tali');
-    game.mode = 'test';
-    game.testTime = 0;
+    game.world.armed = true;
+    // 150 steps: the domino wave is down the row, the kegs have just blown
+    // under the tower, and the little tower is starting to go.
     for (let i = 0; i < 150; i++) {
-      // A steady gale rather than the full storm swell: the tower leans
-      // and strains, beams reddening, but stays standing for the frame.
-      game.world.windTarget = 0.13;
-      game.world.wind = 0.13;
       stepWorld(game.world);
-      if (i % 2 === 0) rainDrop(game.fx, Math.random() * WORLD_W, Math.random() * 300);
+      blastFx();
+      game.destruction = destructionPct(game.world);
       game.contract.check(game.world, game.state, i / 60);
+    }
+    game.mode = 'test';
+  } else if (name === 'benteng') {
+    loadContract(2);
+    game.budget = 999;
+    pullBall(200, 360);
+    game.mode = 'test';
+    game.testTime = 0;
+    game.world.armed = true;
+    for (let i = 0; i < 200; i++) {
+      stepWorld(game.world);
+      blastFx();
+      game.destruction = destructionPct(game.world);
+      game.contract.check(game.world, game.state, i / 60);
+      if (game.destruction >= 50) break;
+    }
+    game.mode = 'test';
+  } else if (name === 'bebas') {
+    loadFreeplay();
+    game.budget = 999;
+    // One extra keg at the starter tower's foot, then a hard high pull —
+    // the ball comes down on the tower from above the crane's jib line.
+    placeBarrelAt(560, 604);
+    pullBall(150, 200);
+    game.mode = 'test';
+    game.testTime = 0;
+    game.world.armed = true;
+    for (let i = 0; i < 180; i++) {
+      stepWorld(game.world);
+      blastFx();
+      game.destruction = destructionPct(game.world);
     }
     game.mode = 'test';
   }
@@ -560,10 +600,9 @@ bindInput(canvas, game);
 if (shotName) {
   setupShot(shotName);
 } else {
-  loadFreeplay();
-  game.mode = 'title';
+  loadDemo();
 }
 
 // Debug hook for the local play-test: state the test script reads.
-window.__dermaga = game;
+window.__runtuh = game;
 requestAnimationFrame(frame);

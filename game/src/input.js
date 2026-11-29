@@ -46,13 +46,10 @@ export function bindInput(canvas, game) {
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
     const k = e.key.toLowerCase();
-    if (k >= '1' && k <= '7') game.setTool(['kayu', 'baja', 'tali', 'balon', 'thruster', 'mesiu', 'hapus'][Number(k) - 1]);
+    if (k >= '1' && k <= '7') game.setTool(['kayu', 'baja', 'tali', 'bata', 'mesiu', 'domino', 'hapus'][Number(k) - 1]);
     else if (k === ' ') { e.preventDefault(); game.toggleTest(); }
     else if (k === 'r') game.resetLevel();
     else if (k === 'm') game.toggleMute();
     else if (k === 'escape') game.toTitle();
-    else if (k === 'arrowup' || k === 'arrowdown' || k === 'arrowleft' || k === 'arrowright') {
-      game.nudgeThruster(k);
-    }
   });
 }
